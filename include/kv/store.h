@@ -24,9 +24,14 @@ namespace kv {
         Status Delete(std::string_view key);
 
     private:
+        Status Replay();
+        bool WriteAll(std::string_view bytes);
+
+
         std::string path_;
         std::unordered_map<std::string, std::string> map_;
         int fd_ = -1;   
     };
+
 
 }  // namespace kv

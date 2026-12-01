@@ -18,6 +18,13 @@ namespace kv {
             out.push_back(static_cast<char>((v >> 24) & 0xFF));
         }
 
+        std::uint32_t ReadU32(const std::string& buf, std::size_t pos) {
+            return static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos]))
+                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 1])) << 8)
+                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 2])) << 16)
+                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 3])) << 24);
+        }
+
     }  // namespace
 
     KVStore::KVStore(std::string path) : path_(std::move(path)) {}
@@ -25,15 +32,70 @@ namespace kv {
     KVStore::~KVStore() { Close(); }
 
     Status KVStore::Open() {
-        fd_ = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+        fd_ = ::open(path_.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
         if (fd_ < 0) return Status::IOError;
-        return Status::Ok;
+        return Replay();
     }
 
     Status KVStore::Close() {
         if (fd_ >= 0) {
             ::close(fd_);
             fd_ = -1;
+        }
+        return Status::Ok;
+    }
+
+    bool KVStore::WriteAll(std::string_view bytes) {
+        const char* p = bytes.data();
+        std::size_t left = bytes.size();
+        while (left > 0) {
+            const ssize_t n = ::write(fd_, p, left);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                return false;
+            }
+            p += n;
+            left -= static_cast<std::size_t>(n);
+        }
+        return true;
+    }
+
+    Status KVStore::Replay() {
+        std::string buf;
+        char chunk[4096];
+        for (;;) {
+            const ssize_t n = ::read(fd_, chunk, sizeof(chunk));
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                return Status::IOError;
+            }
+            if (n == 0) break;
+            buf.append(chunk, static_cast<std::size_t>(n));
+        }
+
+        map_.clear();
+        std::size_t pos = 0;
+        while (pos < buf.size()) {
+            if (buf.size() - pos < 5) break;
+            const char type = buf[pos];
+            const std::uint32_t klen = ReadU32(buf, pos + 1);
+            pos += 5;
+            if (buf.size() - pos < klen) break;
+            const std::string key = buf.substr(pos, klen);
+            pos += klen;
+
+            if (type == 'D') {
+                map_.erase(key);
+                continue;
+            }
+            if (type != 'P') break;
+
+            if (buf.size() - pos < 4) break;
+            const std::uint32_t vlen = ReadU32(buf, pos);
+            pos += 4;
+            if (buf.size() - pos < vlen) break;
+            map_[key] = buf.substr(pos, vlen);
+            pos += vlen;
         }
         return Status::Ok;
     }
@@ -48,17 +110,7 @@ namespace kv {
         AppendU32(record, static_cast<std::uint32_t>(value.size()));
         record.append(value);
 
-        const char* p = record.data();
-        std::size_t left = record.size();
-        while (left > 0) {
-            const ssize_t n = ::write(fd_, p, left);
-            if (n < 0) {
-                if (errno == EINTR) continue;
-                return Status::IOError;
-            }
-            p += n;
-            left -= static_cast<std::size_t>(n);
-        }
+        if (!WriteAll(record)) return Status::IOError;
         if (::fsync(fd_) != 0) return Status::IOError;
 
         map_[std::string(key)] = std::string(value);
@@ -77,6 +129,15 @@ namespace kv {
         if (key.empty()) return Status::InvalidArgument;
         auto it = map_.find(std::string(key));
         if (it == map_.end()) return Status::NotFound;
+
+        std::string record;
+        record.push_back('D');
+        AppendU32(record, static_cast<std::uint32_t>(key.size()));
+        record.append(key);
+
+        if (!WriteAll(record)) return Status::IOError;
+        if (::fsync(fd_) != 0) return Status::IOError;
+
         map_.erase(it);
         return Status::Ok;
     }

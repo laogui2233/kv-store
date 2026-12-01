@@ -1,6 +1,32 @@
 #include "kv/store.h"
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
+#include <cstdio>
+
+
+TEST_CASE("Reopen replays WAL") {
+    const char* path = "test_reopen.wal";
+    std::remove(path);
+
+    {
+        kv::KVStore store(path);
+        CHECK(store.Open() == kv::Status::Ok);
+        CHECK(store.Put("k", "v1") == kv::Status::Ok);
+        CHECK(store.Put("j", "v2") == kv::Status::Ok);
+        CHECK(store.Delete("j") == kv::Status::Ok);
+    }
+
+    {
+        kv::KVStore store(path);
+        CHECK(store.Open() == kv::Status::Ok);
+        std::string out;
+        CHECK(store.Get("k", &out) == kv::Status::Ok);
+        CHECK(out == "v1");
+        CHECK(store.Get("j", &out) == kv::Status::NotFound);
+    }
+
+    std::remove(path);
+}
 
 TEST_CASE("build pipeline works") {
     CHECK(1 + 1 == 2);
