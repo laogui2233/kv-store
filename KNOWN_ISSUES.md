@@ -13,7 +13,7 @@
 - 分级日志只覆盖 open 与重放错误，且只写 stderr，没有文件日志和轮转。
 - 配置硬编码在代码里，路径和 `fsync` 策略不能外置。
 - benchmark 只有单点快照，缺多种负载（顺序/随机、大小 key）和 Release 构建下的数字。
-- 没有部署形态（systemd unit 或 Dockerfile）。
+- 部署只有文档化流程（install 到干净前缀 + 三目录约定），没有 systemd unit / Dockerfile——无常驻服务，网络编程投递前不做。
 
 ## 有意为之
 
