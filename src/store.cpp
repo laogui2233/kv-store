@@ -75,29 +75,38 @@ namespace kv {
 
         map_.clear();
         std::size_t pos = 0;
+        std::size_t last_good = 0;
         while (pos < buf.size()) {
             if (buf.size() - pos < 5) break;
             const char type = buf[pos];
             const std::uint32_t klen = ReadU32(buf, pos + 1);
-            pos += 5;
-            if (buf.size() - pos < klen) break;
-            const std::string key = buf.substr(pos, klen);
-            pos += klen;
+            const std::size_t key_pos = pos + 5;
+            if (buf.size() - key_pos < klen) break;
+            const std::string key = buf.substr(key_pos, klen);
+            const std::size_t next = key_pos + klen;
 
             if (type == 'D') {
                 map_.erase(key);
+                pos = last_good = next;
                 continue;
             }
             if (type != 'P') break;
 
-            if (buf.size() - pos < 4) break;
-            const std::uint32_t vlen = ReadU32(buf, pos);
-            pos += 4;
-            if (buf.size() - pos < vlen) break;
-            map_[key] = buf.substr(pos, vlen);
-            pos += vlen;
+            if (buf.size() - next < 4) break;
+            const std::uint32_t vlen = ReadU32(buf, next);
+            const std::size_t val_pos = next + 4;
+            if (buf.size() - val_pos < vlen) break;
+            map_[key] = buf.substr(val_pos, vlen);
+            pos = last_good = val_pos + vlen;
+        }
+
+        if (last_good < buf.size()) {
+            if (::ftruncate(fd_, static_cast<off_t>(last_good)) != 0) {
+                return Status::IOError;
+            }
         }
         return Status::Ok;
+       
     }
 
     Status KVStore::Put(std::string_view key, std::string_view value) {

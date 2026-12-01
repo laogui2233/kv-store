@@ -4,6 +4,42 @@
 #include <cstdio>
 
 
+TEST_CASE("Replay truncates a torn tail record") {
+    const char* path = "test_torn.wal";
+    std::remove(path);
+
+    {
+        kv::KVStore store(path);
+        CHECK(store.Open() == kv::Status::Ok);
+        CHECK(store.Put("a", "1") == kv::Status::Ok);
+    }
+
+    {
+        std::FILE* f = std::fopen(path, "ab");
+        CHECK(f != nullptr);
+        const char torn[] = { 'P', 0x05, 0x00, 0x00, 0x00, 'x' };
+        CHECK(std::fwrite(torn, 1, sizeof(torn), f) == sizeof(torn));
+        std::fclose(f);
+    }
+
+    {
+        kv::KVStore store(path);
+        CHECK(store.Open() == kv::Status::Ok);
+        std::string out;
+        CHECK(store.Get("a", &out) == kv::Status::Ok);
+        CHECK(out == "1");
+    }
+
+    std::FILE* f = std::fopen(path, "rb");
+    CHECK(f != nullptr);
+    std::fseek(f, 0, SEEK_END);
+    CHECK(std::ftell(f) == 11);
+    std::fclose(f);
+
+    std::remove(path);
+}
+
+
 TEST_CASE("Reopen replays WAL") {
     const char* path = "test_reopen.wal";
     std::remove(path);
