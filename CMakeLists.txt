@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 enable_testing()
 
-add_library(kv_core src/store.cpp src/file_storage.cpp src/in_memory_index.cpp)
+add_library(kv_core src/store.cpp src/file_storage.cpp src/in_memory_index.cpp src/wal_codec.cpp)
 target_include_directories(kv_core PUBLIC include)
 target_compile_options(kv_core PRIVATE -Wall -Wextra -Wpedantic)
 

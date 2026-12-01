@@ -3,4 +3,5 @@ cmake-build-*/
 out/
 .idea/
 .vs/
-unused/
+unused
+*.wal

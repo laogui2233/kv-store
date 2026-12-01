@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "kv/codec.h"
 #include "kv/index.h"
 #include "kv/status.h"
 #include "kv/storage.h"
@@ -31,6 +32,7 @@ namespace kv {
         std::string path_;
         std::unique_ptr<Storage> storage_;
         std::unique_ptr<Index> index_;
+        std::unique_ptr<Codec> codec_;
     };
 
 }  // namespace kv

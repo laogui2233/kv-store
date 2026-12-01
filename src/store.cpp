@@ -1,48 +1,19 @@
 #include "kv/store.h"
 
-#include <cstdint>
 #include <memory>
 #include <utility>
 
 #include "kv/file_storage.h"
 #include "kv/in_memory_index.h"
+#include "kv/wal_codec.h"
 
 namespace kv {
 
-    namespace {
-
-        void AppendU32(std::string& out, std::uint32_t v) {
-            out.push_back(static_cast<char>(v & 0xFF));
-            out.push_back(static_cast<char>((v >> 8) & 0xFF));
-            out.push_back(static_cast<char>((v >> 16) & 0xFF));
-            out.push_back(static_cast<char>((v >> 24) & 0xFF));
-        }
-
-        std::uint32_t ReadU32(const std::string& buf, std::size_t pos) {
-            return static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos]))
-                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 1])) << 8)
-                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 2])) << 16)
-                | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 3])) << 24);
-        }
-
-        std::uint32_t Crc32(std::string_view data) {
-            std::uint32_t crc = 0xFFFFFFFFu;
-            for (unsigned char c : data) {
-                crc ^= c;
-                for (int i = 0; i < 8; ++i) {
-                    crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-                }
-            }
-            return ~crc;
-        }
-
-    }  // namespace
-
     KVStore::KVStore(std::string path)
         : path_(std::move(path)),
-        storage_(std::make_unique<FileStorage>(path_)),
-        index_(std::make_unique<InMemoryIndex>()) {
-    }
+          storage_(std::make_unique<FileStorage>(path_)),
+          index_(std::make_unique<InMemoryIndex>()),
+          codec_(std::make_unique<WalCodec>()) {}
 
     KVStore::~KVStore() { Close(); }
 
@@ -65,41 +36,18 @@ namespace kv {
         std::size_t pos = 0;
         std::size_t last_good = 0;
         while (pos < buf.size()) {
-            if (buf.size() - pos < 5) break;
-            const char type = buf[pos];
-            const std::uint32_t klen = ReadU32(buf, pos + 1);
-            const std::size_t key_pos = pos + 5;
-            if (buf.size() - key_pos < klen) break;
-            std::size_t body_end = key_pos + klen;
+            Record record;
+            std::size_t next = 0;
+            const DecodeResult r = codec_->Decode(buf, pos, &record, &next);
+            if (r == DecodeResult::Incomplete) break;
+            if (r == DecodeResult::Corrupted) return Status::Corruption;
 
-            std::string value;
-            if (type == 'P') {
-                if (buf.size() - body_end < 4) break;
-                const std::uint32_t vlen = ReadU32(buf, body_end);
-                const std::size_t val_pos = body_end + 4;
-                if (buf.size() - val_pos < vlen) break;
-                value = buf.substr(val_pos, vlen);
-                body_end = val_pos + vlen;
+            if (record.type == RecordType::Delete) {
+                index_->Erase(record.key);
+            } else {
+                index_->Put(record.key, record.value);
             }
-            else if (type != 'D') {
-                break;
-            }
-
-            if (buf.size() - body_end < 4) break;
-            const std::uint32_t stored_crc = ReadU32(buf, body_end);
-            const std::string_view body(buf.data() + pos, body_end - pos);
-            if (Crc32(body) != stored_crc) {
-                return Status::Corruption;
-            }
-
-            const std::string key = buf.substr(key_pos, klen);
-            if (type == 'D') {
-                index_->Erase(key);
-            }
-            else {
-                index_->Put(key, value);
-            }
-            pos = last_good = body_end + 4;
+            pos = last_good = next;
         }
 
         if (last_good < buf.size()) {
@@ -111,15 +59,12 @@ namespace kv {
     Status KVStore::Put(std::string_view key, std::string_view value) {
         if (key.empty()) return Status::InvalidArgument;
 
-        std::string record;
-        record.push_back('P');
-        AppendU32(record, static_cast<std::uint32_t>(key.size()));
-        record.append(key);
-        AppendU32(record, static_cast<std::uint32_t>(value.size()));
-        record.append(value);
-        AppendU32(record, Crc32(record));
+        Record record;
+        record.type = RecordType::Put;
+        record.key.assign(key.data(), key.size());
+        record.value.assign(value.data(), value.size());
 
-        const Status st = storage_->Append(record);
+        const Status st = storage_->Append(codec_->Encode(record));
         if (st != Status::Ok) return st;
 
         index_->Put(key, value);
@@ -138,13 +83,11 @@ namespace kv {
         std::string existing;
         if (!index_->Get(key, &existing)) return Status::NotFound;
 
-        std::string record;
-        record.push_back('D');
-        AppendU32(record, static_cast<std::uint32_t>(key.size()));
-        record.append(key);
-        AppendU32(record, Crc32(record));
+        Record record;
+        record.type = RecordType::Delete;
+        record.key.assign(key.data(), key.size());
 
-        const Status st = storage_->Append(record);
+        const Status st = storage_->Append(codec_->Encode(record));
         if (st != Status::Ok) return st;
 
         index_->Erase(key);
