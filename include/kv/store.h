@@ -26,6 +26,7 @@ namespace kv {
     private:
         std::string path_;
         std::unordered_map<std::string, std::string> map_;
+        int fd_ = -1;   
     };
 
 }  // namespace kv

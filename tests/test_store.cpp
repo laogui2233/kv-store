@@ -17,6 +17,7 @@ TEST_CASE("Put then Get returns the value") {
 }
 TEST_CASE("Put overwrites existing key") {
     kv::KVStore store("unused");
+    CHECK(store.Open() == kv::Status::Ok);
     CHECK(store.Put("a", "1") == kv::Status::Ok);
     CHECK(store.Put("a", "2") == kv::Status::Ok);
     std::string out;
@@ -26,6 +27,7 @@ TEST_CASE("Put overwrites existing key") {
 
 TEST_CASE("Get on missing key returns NotFound") {
     kv::KVStore store("unused");
+    CHECK(store.Open() == kv::Status::Ok);          
     std::string out;
     CHECK(store.Get("nope", &out) == kv::Status::NotFound);
 }

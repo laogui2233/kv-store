@@ -6,6 +6,7 @@ namespace kv {
         Ok = 0,
         NotFound,
         InvalidArgument,
+        IOError,
     };
 
 }  // namespace kv
