@@ -25,6 +25,17 @@ namespace kv {
                 | (static_cast<std::uint32_t>(static_cast<unsigned char>(buf[pos + 3])) << 24);
         }
 
+        std::uint32_t Crc32(std::string_view data) {
+            std::uint32_t crc = 0xFFFFFFFFu;
+            for (unsigned char c : data) {
+                crc ^= c;
+                for (int i = 0; i < 8; ++i) {
+                    crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+                }
+            }
+            return ~crc;
+        }
+
     }  // namespace
 
     KVStore::KVStore(std::string path) : path_(std::move(path)) {}
@@ -82,22 +93,36 @@ namespace kv {
             const std::uint32_t klen = ReadU32(buf, pos + 1);
             const std::size_t key_pos = pos + 5;
             if (buf.size() - key_pos < klen) break;
-            const std::string key = buf.substr(key_pos, klen);
-            const std::size_t next = key_pos + klen;
+            std::size_t body_end = key_pos + klen;
 
+            std::string value;
+            if (type == 'P') {
+                if (buf.size() - body_end < 4) break;
+                const std::uint32_t vlen = ReadU32(buf, body_end);
+                const std::size_t val_pos = body_end + 4;
+                if (buf.size() - val_pos < vlen) break;
+                value = buf.substr(val_pos, vlen);
+                body_end = val_pos + vlen;
+            }
+            else if (type != 'D') {
+                break;
+            }
+
+            if (buf.size() - body_end < 4) break;
+            const std::uint32_t stored_crc = ReadU32(buf, body_end);
+            const std::string_view body(buf.data() + pos, body_end - pos);
+            if (Crc32(body) != stored_crc) {
+                return Status::Corruption;
+            }
+
+            const std::string key = buf.substr(key_pos, klen);
             if (type == 'D') {
                 map_.erase(key);
-                pos = last_good = next;
-                continue;
             }
-            if (type != 'P') break;
-
-            if (buf.size() - next < 4) break;
-            const std::uint32_t vlen = ReadU32(buf, next);
-            const std::size_t val_pos = next + 4;
-            if (buf.size() - val_pos < vlen) break;
-            map_[key] = buf.substr(val_pos, vlen);
-            pos = last_good = val_pos + vlen;
+            else {
+                map_[key] = value;
+            }
+            pos = last_good = body_end + 4;
         }
 
         if (last_good < buf.size()) {
@@ -118,6 +143,7 @@ namespace kv {
         record.append(key);
         AppendU32(record, static_cast<std::uint32_t>(value.size()));
         record.append(value);
+        AppendU32(record, Crc32(record));
 
         if (!WriteAll(record)) return Status::IOError;
         if (::fsync(fd_) != 0) return Status::IOError;
@@ -143,7 +169,7 @@ namespace kv {
         record.push_back('D');
         AppendU32(record, static_cast<std::uint32_t>(key.size()));
         record.append(key);
-
+        AppendU32(record, Crc32(record));
         if (!WriteAll(record)) return Status::IOError;
         if (::fsync(fd_) != 0) return Status::IOError;
 

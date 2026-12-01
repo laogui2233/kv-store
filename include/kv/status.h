@@ -7,6 +7,7 @@ namespace kv {
         NotFound,
         InvalidArgument,
         IOError,
+        Corruption,
     };
 
 }  // namespace kv
