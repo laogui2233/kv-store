@@ -66,7 +66,8 @@ int main(int argc, char** argv) {
 
     std::sort(latencies.begin(), latencies.end());
     const std::size_t p99_index =
-        std::min(static_cast<std::size_t>(latencies.size() * 0.99), latencies.size() - 1);
+        std::min(static_cast<std::size_t>(static_cast<double>(latencies.size()) * 0.99),
+                 latencies.size() - 1);
     const double p99 = latencies[p99_index];
 
     const double put_secs = ToSeconds(put_end - put_start);

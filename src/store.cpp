@@ -12,8 +12,7 @@ namespace kv {
 
     KVStore::KVStore(std::string path, Config config)
         : path_(std::move(path)),
-          config_(config),
-          storage_(std::make_unique<FileStorage>(path_, config_)),
+          storage_(std::make_unique<FileStorage>(path_, config)),
           index_(std::make_unique<InMemoryIndex>()),
           codec_(std::make_unique<WalCodec>()) {}
 

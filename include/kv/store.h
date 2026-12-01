@@ -31,7 +31,6 @@ namespace kv {
         Status Replay();
 
         std::string path_;
-        Config config_;
         std::unique_ptr<Storage> storage_;
         std::unique_ptr<Index> index_;
         std::unique_ptr<Codec> codec_;

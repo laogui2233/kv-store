@@ -138,3 +138,62 @@ TEST_CASE("Empty key is rejected") {
     CHECK(store.Get("", &out) == kv::Status::InvalidArgument);
     CHECK(store.Delete("") == kv::Status::InvalidArgument);
 }
+
+TEST_CASE("Binary-safe key and value") {
+    const char* path = "test_binary.wal";
+    std::remove(path);
+    kv::KVStore store(path);
+    CHECK(store.Open() == kv::Status::Ok);
+
+    const std::string key("a\0b", 3);
+    const std::string value("\0\xFF", 2);
+    CHECK(store.Put(key, value) == kv::Status::Ok);
+
+    std::string out;
+    CHECK(store.Get(key, &out) == kv::Status::Ok);
+    CHECK(out == value);
+
+    std::remove(path);
+}
+
+TEST_CASE("Empty value is allowed") {
+    const char* path = "test_empty_val.wal";
+    std::remove(path);
+    kv::KVStore store(path);
+    CHECK(store.Open() == kv::Status::Ok);
+    CHECK(store.Put("a", "") == kv::Status::Ok);
+
+    std::string out;
+    CHECK(store.Get("a", &out) == kv::Status::Ok);
+    CHECK(out.empty());
+
+    std::remove(path);
+}
+
+TEST_CASE("Large value roundtrip") {
+    const char* path = "test_large.wal";
+    std::remove(path);
+    kv::KVStore store(path);
+    CHECK(store.Open() == kv::Status::Ok);
+
+    const std::string big(4096, 'z');
+    CHECK(store.Put("big", big) == kv::Status::Ok);
+
+    std::string out;
+    CHECK(store.Get("big", &out) == kv::Status::Ok);
+    CHECK(out == big);
+
+    std::remove(path);
+}
+
+TEST_CASE("Close is idempotent") {
+    const char* path = "test_close.wal";
+    std::remove(path);
+    {
+        kv::KVStore store(path);
+        CHECK(store.Open() == kv::Status::Ok);
+        CHECK(store.Close() == kv::Status::Ok);
+        CHECK(store.Close() == kv::Status::Ok);
+    }
+    std::remove(path);
+}

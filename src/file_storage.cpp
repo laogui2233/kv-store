@@ -13,6 +13,7 @@ FileStorage::FileStorage(std::string path, Config config)
 FileStorage::~FileStorage() { Close(); }
 
 Status FileStorage::Open() {
+    if (fd_ >= 0) return Status::Ok;
     fd_ = ::open(path_.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
     if (fd_ < 0) return Status::IOError;
     return Status::Ok;

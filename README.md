@@ -32,7 +32,7 @@ ctest --test-dir build --output-on-failure
 - 记录格式：类型 1 字节 + key 长度 4 字节小端 + key + value 长度 4 字节 + value + CRC32 4 字节。
 - 不完整尾部：重放停止并 `ftruncate` 截断，后续追加不会接在坏记录后面。
 - 损坏检测：任意字节被改，CRC 不符，打开返回 `Corruption`，不会静默读出脏数据。
-- 测试：`ctest` 一条命令，9 条用例覆盖往返、覆盖写、缺失 key、空 key、重放、截断、损坏。
+- 测试：`ctest` 一条命令，13 条用例覆盖往返、覆盖写、缺失 key、空 key、重放、截断、损坏、二进制安全、空值、大值、幂等关闭。
 
 ## 性能
 
@@ -42,9 +42,9 @@ ctest --test-dir build --output-on-failure
 ./build/kv_bench bench.wal 10000
 ```
 
-- `put ops/sec ≈ 920`：每次写都 `fsync`，受磁盘落盘限制，这是「崩溃后不丢已确认数据」的代价。
+- `put ops/sec ≈ 700–900`：每次写都 `fsync`，受磁盘落盘限制，这是「崩溃后不丢已确认数据」的代价。同一台机器多次运行有波动。
 - `put ops/sec（nosync）≈ 3900`：关掉每写 `fsync` 后约 4 倍；代价是崩溃时最近几条记录可能丢失。复现：`./build/kv_bench bench.wal 10000 nosync`。
-- `get ops/sec ≈ 220 万`：只查内存索引，不碰磁盘。
+- `get ops/sec ≈ 220–240 万`：只查内存索引，不碰磁盘。
 - `get p99 ≈ 0.6 µs`。
 
 数字会随机器和文件系统变化，复现命令见上面代码块。
