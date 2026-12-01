@@ -3,9 +3,9 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-
+#include <memory>
 #include "kv/status.h"
-
+#include "kv/storage.h"
 namespace kv {
 
     class KVStore {
@@ -25,11 +25,10 @@ namespace kv {
 
     private:
         Status Replay();
-        bool WriteAll(std::string_view bytes);
 
         std::string path_;
+        std::unique_ptr<Storage> storage_;
         std::unordered_map<std::string, std::string> map_;
-        int fd_ = -1;
     };
 
 }  // namespace kv

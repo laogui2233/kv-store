@@ -1,11 +1,10 @@
 #include "kv/store.h"
 
-#include <cerrno>
 #include <cstdint>
-#include <fcntl.h>
-#include <unistd.h>
-#include <unordered_map>
+#include <memory>
 #include <utility>
+
+#include "kv/file_storage.h"
 
 namespace kv {
 
@@ -38,51 +37,27 @@ namespace kv {
 
     }  // namespace
 
-    KVStore::KVStore(std::string path) : path_(std::move(path)) {}
+    KVStore::KVStore(std::string path)
+        : path_(std::move(path)), storage_(std::make_unique<FileStorage>(path_)) {
+    }
 
     KVStore::~KVStore() { Close(); }
 
     Status KVStore::Open() {
-        fd_ = ::open(path_.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
-        if (fd_ < 0) return Status::IOError;
+        const Status st = storage_->Open();
+        if (st != Status::Ok) return st;
         return Replay();
     }
 
     Status KVStore::Close() {
-        if (fd_ >= 0) {
-            ::close(fd_);
-            fd_ = -1;
-        }
-        return Status::Ok;
-    }
-
-    bool KVStore::WriteAll(std::string_view bytes) {
-        const char* p = bytes.data();
-        std::size_t left = bytes.size();
-        while (left > 0) {
-            const ssize_t n = ::write(fd_, p, left);
-            if (n < 0) {
-                if (errno == EINTR) continue;
-                return false;
-            }
-            p += n;
-            left -= static_cast<std::size_t>(n);
-        }
-        return true;
+        if (!storage_) return Status::Ok;
+        return storage_->Close();
     }
 
     Status KVStore::Replay() {
         std::string buf;
-        char chunk[4096];
-        for (;;) {
-            const ssize_t n = ::read(fd_, chunk, sizeof(chunk));
-            if (n < 0) {
-                if (errno == EINTR) continue;
-                return Status::IOError;
-            }
-            if (n == 0) break;
-            buf.append(chunk, static_cast<std::size_t>(n));
-        }
+        const Status read_status = storage_->ReadAll(&buf);
+        if (read_status != Status::Ok) return read_status;
 
         map_.clear();
         std::size_t pos = 0;
@@ -126,12 +101,9 @@ namespace kv {
         }
 
         if (last_good < buf.size()) {
-            if (::ftruncate(fd_, static_cast<off_t>(last_good)) != 0) {
-                return Status::IOError;
-            }
+            return storage_->Truncate(last_good);
         }
         return Status::Ok;
-       
     }
 
     Status KVStore::Put(std::string_view key, std::string_view value) {
@@ -145,8 +117,8 @@ namespace kv {
         record.append(value);
         AppendU32(record, Crc32(record));
 
-        if (!WriteAll(record)) return Status::IOError;
-        if (::fsync(fd_) != 0) return Status::IOError;
+        const Status st = storage_->Append(record);
+        if (st != Status::Ok) return st;
 
         map_[std::string(key)] = std::string(value);
         return Status::Ok;
@@ -170,8 +142,9 @@ namespace kv {
         AppendU32(record, static_cast<std::uint32_t>(key.size()));
         record.append(key);
         AppendU32(record, Crc32(record));
-        if (!WriteAll(record)) return Status::IOError;
-        if (::fsync(fd_) != 0) return Status::IOError;
+
+        const Status st = storage_->Append(record);
+        if (st != Status::Ok) return st;
 
         map_.erase(it);
         return Status::Ok;
