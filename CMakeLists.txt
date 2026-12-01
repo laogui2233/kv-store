@@ -7,15 +7,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 enable_testing()
 
-add_library(kv_core src/store.cpp "include/kv/storage.h" "include/kv/file_storage.h" "src/file_storage.cpp")
+add_library(kv_core src/store.cpp src/file_storage.cpp src/in_memory_index.cpp)
 target_include_directories(kv_core PUBLIC include)
 target_compile_options(kv_core PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(kv_tests tests/test_store.cpp "include/kv/storage.h" "include/kv/file_storage.h" "src/file_storage.cpp")
+add_executable(kv_tests tests/test_store.cpp)
 target_include_directories(kv_tests PRIVATE extern/doctest)
 target_compile_options(kv_tests PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(kv_tests PRIVATE kv_core)
 add_test(NAME kv_tests COMMAND kv_tests)
-add_executable(kv_demo src/main.cpp "include/kv/storage.h" "include/kv/file_storage.h" "src/file_storage.cpp")
+
+add_executable(kv_demo src/main.cpp)
 target_link_libraries(kv_demo PRIVATE kv_core)
 target_compile_options(kv_demo PRIVATE -Wall -Wextra -Wpedantic)

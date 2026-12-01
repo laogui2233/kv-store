@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "kv/file_storage.h"
+#include "kv/in_memory_index.h"
 
 namespace kv {
 
@@ -38,7 +39,9 @@ namespace kv {
     }  // namespace
 
     KVStore::KVStore(std::string path)
-        : path_(std::move(path)), storage_(std::make_unique<FileStorage>(path_)) {
+        : path_(std::move(path)),
+        storage_(std::make_unique<FileStorage>(path_)),
+        index_(std::make_unique<InMemoryIndex>()) {
     }
 
     KVStore::~KVStore() { Close(); }
@@ -59,7 +62,6 @@ namespace kv {
         const Status read_status = storage_->ReadAll(&buf);
         if (read_status != Status::Ok) return read_status;
 
-        map_.clear();
         std::size_t pos = 0;
         std::size_t last_good = 0;
         while (pos < buf.size()) {
@@ -92,10 +94,10 @@ namespace kv {
 
             const std::string key = buf.substr(key_pos, klen);
             if (type == 'D') {
-                map_.erase(key);
+                index_->Erase(key);
             }
             else {
-                map_[key] = value;
+                index_->Put(key, value);
             }
             pos = last_good = body_end + 4;
         }
@@ -120,22 +122,21 @@ namespace kv {
         const Status st = storage_->Append(record);
         if (st != Status::Ok) return st;
 
-        map_[std::string(key)] = std::string(value);
+        index_->Put(key, value);
         return Status::Ok;
     }
 
     Status KVStore::Get(std::string_view key, std::string* out) const {
         if (key.empty()) return Status::InvalidArgument;
-        auto it = map_.find(std::string(key));
-        if (it == map_.end()) return Status::NotFound;
-        *out = it->second;
+        if (!index_->Get(key, out)) return Status::NotFound;
         return Status::Ok;
     }
 
     Status KVStore::Delete(std::string_view key) {
         if (key.empty()) return Status::InvalidArgument;
-        auto it = map_.find(std::string(key));
-        if (it == map_.end()) return Status::NotFound;
+
+        std::string existing;
+        if (!index_->Get(key, &existing)) return Status::NotFound;
 
         std::string record;
         record.push_back('D');
@@ -146,7 +147,7 @@ namespace kv {
         const Status st = storage_->Append(record);
         if (st != Status::Ok) return st;
 
-        map_.erase(it);
+        index_->Erase(key);
         return Status::Ok;
     }
 

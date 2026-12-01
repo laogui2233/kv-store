@@ -1,11 +1,13 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-#include <memory>
+
+#include "kv/index.h"
 #include "kv/status.h"
 #include "kv/storage.h"
+
 namespace kv {
 
     class KVStore {
@@ -28,7 +30,7 @@ namespace kv {
 
         std::string path_;
         std::unique_ptr<Storage> storage_;
-        std::unordered_map<std::string, std::string> map_;
+        std::unique_ptr<Index> index_;
     };
 
 }  // namespace kv
