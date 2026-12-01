@@ -7,7 +7,7 @@
 - 内存索引 + 追加写 WAL，支持 `Put` / `Get` / `Delete`，key 与 value 二进制安全。
 - 每条写操作先追加到日志并 `fsync`，成功后才改内存表。
 - 启动时重放日志恢复数据；尾部不完整记录会被截断；CRC32 校验失败返回 `Corruption`。
-- 分层：`KVStore` 只依赖 `Storage`（文件读写）和 `Index`（内存索引），编解码待抽成 `Codec`。
+- 分层：`KVStore` 只依赖 `Storage`（文件读写）、`Index`（内存索引）、`Codec`（编解码）三个接口。
 
 ## 怎么跑
 
@@ -34,9 +34,23 @@ ctest --test-dir build --output-on-failure
 - 损坏检测：任意字节被改，CRC 不符，打开返回 `Corruption`，不会静默读出脏数据。
 - 测试：`ctest` 一条命令，9 条用例覆盖往返、覆盖写、缺失 key、空 key、重放、截断、损坏。
 
+## 性能
+
+环境：WSL2（Ubuntu），g++ 15.2，Debug 构建，仓库在 `/mnt/c`（Windows 盘挂载，`fsync` 比原生 ext4 慢）。
+
+```bash
+./build/kv_bench bench.wal 10000
+```
+
+- `put ops/sec ≈ 920`：每次写都 `fsync`，受磁盘落盘限制，这是「崩溃后不丢已确认数据」的代价。
+- `put ops/sec（nosync）≈ 3900`：关掉每写 `fsync` 后约 4 倍；代价是崩溃时最近几条记录可能丢失。复现：`./build/kv_bench bench.wal 10000 nosync`。
+- `get ops/sec ≈ 220 万`：只查内存索引，不碰磁盘。
+- `get p99 ≈ 0.6 µs`。
+
+数字会随机器和文件系统变化，复现命令见上面代码块。
+
 ## 已知限制
 
 - 索引全内存，容量受内存限制。
 - WAL 只追加不回收，长时间运行文件持续增长，没有 compaction。
 - 单线程，无并发控制。
-- 编解码尚未抽成 `Codec` 接口。

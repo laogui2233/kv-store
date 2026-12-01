@@ -1,4 +1,6 @@
 build/
+build-release/
+install/
 cmake-build-*/
 out/
 .idea/

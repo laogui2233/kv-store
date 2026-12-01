@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "kv/codec.h"
+#include "kv/config.h"
 #include "kv/index.h"
 #include "kv/status.h"
 #include "kv/storage.h"
@@ -13,7 +14,7 @@ namespace kv {
 
     class KVStore {
     public:
-        explicit KVStore(std::string path);
+        explicit KVStore(std::string path, Config config = {});
         ~KVStore();
 
         KVStore(const KVStore&) = delete;
@@ -30,6 +31,7 @@ namespace kv {
         Status Replay();
 
         std::string path_;
+        Config config_;
         std::unique_ptr<Storage> storage_;
         std::unique_ptr<Index> index_;
         std::unique_ptr<Codec> codec_;

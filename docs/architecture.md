@@ -6,7 +6,7 @@
 KVStore
   ├── Storage（接口）  ← FileStorage
   ├── Index（接口）    ← InMemoryIndex
-  └── Codec（接口）    ← 待抽：WalCodec
+  └── Codec（接口）    ← WalCodec
 ```
 
 `KVStore` 只依赖抽象，不碰 `open` / `write` / `fsync` / `unordered_map`。换存储后端或换编码不影响上层。

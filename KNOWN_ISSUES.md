@@ -10,10 +10,9 @@
 
 ## 工程欠账
 
-- 编解码（`AppendU32` / `ReadU32` / `Crc32` 和解析循环）仍内联在 `store.cpp`，尚未抽成 `Codec` 接口。
-- 没有分级日志，错误只靠返回值传播，没有可查的运行日志。
+- 分级日志只覆盖 open 与重放错误，且只写 stderr，没有文件日志和轮转。
 - 配置硬编码在代码里，路径和 `fsync` 策略不能外置。
-- 没有 benchmark，性能数字（ops/sec、p99）缺失。
+- benchmark 只有单点快照，缺多种负载（顺序/随机、大小 key）和 Release 构建下的数字。
 - 没有部署形态（systemd unit 或 Dockerfile）。
 
 ## 有意为之

@@ -20,3 +20,9 @@ add_test(NAME kv_tests COMMAND kv_tests)
 add_executable(kv_demo src/main.cpp)
 target_link_libraries(kv_demo PRIVATE kv_core)
 target_compile_options(kv_demo PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(kv_bench src/bench.cpp)
+target_link_libraries(kv_bench PRIVATE kv_core)
+target_compile_options(kv_bench PRIVATE -Wall -Wextra -Wpedantic)
+
+install(TARGETS kv_demo kv_bench RUNTIME DESTINATION bin)

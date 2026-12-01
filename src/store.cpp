@@ -5,13 +5,15 @@
 
 #include "kv/file_storage.h"
 #include "kv/in_memory_index.h"
+#include "kv/log.h"
 #include "kv/wal_codec.h"
 
 namespace kv {
 
-    KVStore::KVStore(std::string path)
+    KVStore::KVStore(std::string path, Config config)
         : path_(std::move(path)),
-          storage_(std::make_unique<FileStorage>(path_)),
+          config_(config),
+          storage_(std::make_unique<FileStorage>(path_, config_)),
           index_(std::make_unique<InMemoryIndex>()),
           codec_(std::make_unique<WalCodec>()) {}
 
@@ -19,7 +21,11 @@ namespace kv {
 
     Status KVStore::Open() {
         const Status st = storage_->Open();
-        if (st != Status::Ok) return st;
+        if (st != Status::Ok) {
+            log::Error("open failed: " + path_);
+            return st;
+        }
+        log::Info("opened " + path_);
         return Replay();
     }
 
@@ -40,7 +46,10 @@ namespace kv {
             std::size_t next = 0;
             const DecodeResult r = codec_->Decode(buf, pos, &record, &next);
             if (r == DecodeResult::Incomplete) break;
-            if (r == DecodeResult::Corrupted) return Status::Corruption;
+            if (r == DecodeResult::Corrupted) {
+                log::Error("corruption detected during replay");
+                return Status::Corruption;
+            }
 
             if (record.type == RecordType::Delete) {
                 index_->Erase(record.key);
