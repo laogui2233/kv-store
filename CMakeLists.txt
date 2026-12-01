@@ -7,7 +7,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 enable_testing()
 
+add_library(kv_core src/store.cpp)
+target_include_directories(kv_core PUBLIC include)
+target_compile_options(kv_core PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(kv_tests tests/test_store.cpp)
 target_include_directories(kv_tests PRIVATE extern/doctest)
 target_compile_options(kv_tests PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(kv_tests PRIVATE kv_core)
 add_test(NAME kv_tests COMMAND kv_tests)
